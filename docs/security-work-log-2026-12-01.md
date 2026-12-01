@@ -72,3 +72,13 @@ Do not represent GlobalPay as processing live payments. The tenant-isolation bas
 - The Vercel source endpoint still returns complete small source files but truncates `src/api/data.js`; the large frontend files are also incomplete. The generated API lambda identifier is not accepted as a source-file identifier by the deployment file endpoint.
 - The deployed `package.json` confirms a Vite/React app with Neon Auth and Neon serverless dependencies, but that metadata is not enough to reconstruct the app safely.
 - Complete original source remains the prerequisite for a correct API transaction-context patch. No source was guessed, no production deployment was created, and no environment variables or aliases were changed.
+
+
+## Vercel deployment-history and QA-route review (2026-12-01)
+- The project's latest deployment (`dpl_9fCzLkrjy4VJ7171Fi36sbf1QXX6`) is READY but has `target=null` and no production alias. READY alone does not mean that it is serving the production domain.
+- The currently aliased Production deployment is the older `dpl_AHHmv1x2gYu9Y7njRSJUm6VLe9Lu`; it carries the `globalpay-myanmar-wwwmaung223-lgtm.vercel.app` alias. The newer deployment was not promoted or aliased during this review.
+- The older Production source tree contains `src/api/qa-e2e-gp-20261201.js`. The retrieved source prefix explicitly returns 404 unless `VERCEL_ENV === 'preview'`; this is a preview-only guard. No live request test was performed against that route.
+- An older non-aliased deployment also contains a `qa-api-handler-e2e.js` file with the same preview-only environment guard in the retrieved source prefix.
+- Vercel project settings report SSO protection enabled for `all_except_custom_domains`; the configured project domains are Vercel-hosted `.vercel.app` domains. This is evidence of project-level deployment protection, but it does not replace route-level authentication or API testing.
+- Deployment history and source trees for several older deployments were inspected; the larger `data.js` handlers remain truncated by the available source-content endpoint. No complete alternate API source was recovered.
+- Decision: do not promote the newer unaliased deployment or change production aliases until the full source is available, API identity context is integrated, and Preview API tests pass.
