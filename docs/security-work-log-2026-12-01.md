@@ -57,3 +57,18 @@ Required before switching application traffic:
 
 ## Payment status
 Do not represent GlobalPay as processing live payments. The tenant-isolation baseline is installed, but API integration and payment-provider integration remain incomplete.
+
+
+## Additional runtime-role verification (2026-12-01)
+- Rechecked Development and Production: `globalpay_runtime` is a LOGIN role, is not superuser, does not bypass RLS, has no inherited role memberships, has schema USAGE but no schema CREATE, and can execute only the three GlobalPay identity/member helper functions.
+- The runtime role currently has SELECT/INSERT/UPDATE/DELETE table grants on all 15 GlobalPay tables. No sequences currently exist in the schema. Row policies still govern which rows and operations are possible, but these broad table grants are a defense-in-depth item to narrow after the complete API query inventory is recovered. Do not revoke grants blindly before mapping the application's actual operations.
+- On Development, direct queries through the actual `globalpay_runtime` login role with User A's transaction-local identity returned one own merchant, one own customer, one own order, one own transaction, and one own membership. The same identity saw zero rows in `system_settings` and `audit_logs`.
+- On Development, direct queries through `globalpay_runtime` with User B's identity returned User B's own merchant, customer, and order. There is no synthetic User B transaction fixture, so the transaction count was zero.
+- A separate connection/query after the transaction returned `app_current_user_id() = NULL` and zero visible merchants, confirming the identity setting did not persist across transactions.
+- These additional checks did not modify Production data, roles, or Vercel settings.
+
+## Source recovery follow-up
+- The deployment metadata contains no Git source linkage, consistent with the Vercel project not being linked to the GitHub repository.
+- The Vercel source endpoint still returns complete small source files but truncates `src/api/data.js`; the large frontend files are also incomplete. The generated API lambda identifier is not accepted as a source-file identifier by the deployment file endpoint.
+- The deployed `package.json` confirms a Vite/React app with Neon Auth and Neon serverless dependencies, but that metadata is not enough to reconstruct the app safely.
+- Complete original source remains the prerequisite for a correct API transaction-context patch. No source was guessed, no production deployment was created, and no environment variables or aliases were changed.
