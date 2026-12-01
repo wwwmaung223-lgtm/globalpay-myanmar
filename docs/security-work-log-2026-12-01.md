@@ -24,17 +24,20 @@ The project owner explicitly authorized Production changes on 2026-12-01 when re
 - Cross-merchant relationship checks cover order/customer, transaction/order, and settlement-item/batch+transaction references.
 
 ## Tests completed
-- On Development, created two isolated Neon Auth test identities and two synthetic merchant/customer fixtures. No real customer data was used.
+- On Development, created two isolated Neon Auth test identities and two synthetic merchant/customer/order fixtures. No real customer data was used.
 - Under User A's runtime identity, A's merchant and customer were visible; B's merchant and customer were hidden.
 - Under User B's runtime identity, B's merchant and customer were visible; A's merchant and customer were hidden.
 - Cross-tenant customer INSERT attempts were rejected for both users. A cross-tenant UPDATE probe for User A was filtered to zero affected rows.
+- Cross-merchant order/customer INSERT was rejected.
+- Cross-merchant payment_transaction/order INSERT using an existing other-tenant order was rejected.
+- Valid same-tenant test order and transaction INSERTs succeeded.
 - On Development, the runtime role accepted transaction-local `app.user_id`; `globalpay.app_current_user_id()` returned the expected identity.
 - A separate query after the test transaction showed the transaction-local identity had reset to NULL.
 - On Development, an unmatched synthetic identity saw zero rows across all 15 GlobalPay tables.
 - On Production, the runtime role accepted transaction-local identity and the helper returned it correctly.
 - On Production, an unmatched synthetic identity saw zero rows across all 15 GlobalPay tables; a separate query without context returned NULL and zero visible merchants.
 - On Production, verified 15/15 tables have RLS and FORCE RLS, with 18 policies on 14 tables.
-- These tests verify database-level tenant visibility for two valid test identities on Development. A full API-level test of two authenticated users, payment/order foreign-key combinations, and all write paths is still required.
+- These are database-level tests. Full API-level tests of signup, merchant bootstrap, dashboard, and all API write paths remain required.
 
 ## Critical remaining issue: application integration
 The currently inspected Vercel API source verifies JWTs in `requireUser()`, but its `db()` helper still uses `DATABASE_URL` / `POSTGRES_URL` directly. The inspected handlers issue ordinary queries without first setting transaction-local `app.user_id`. Vercel's current database role is `neondb_owner`, which has `BYPASSRLS=true`; therefore the deployed app is not yet protected by the newly installed RLS policies.
