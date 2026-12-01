@@ -1,5 +1,6 @@
 -- GlobalPay Myanmar tenant-isolation baseline
--- Applied only to Neon development-security; never apply to production without separate approval.
+-- Applied to Neon development-security and production main on 2026-12-01
+-- Production application DB credentials remain unchanged until API transaction-context integration is verified.
 -- API must set app.user_id transaction-locally after JWT verification.
 
 BEGIN;
