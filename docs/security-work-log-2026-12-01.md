@@ -1,40 +1,51 @@
 # GlobalPay Myanmar — Security Work Log
 Date: 2026-12-01
 
-## Scope and safety boundary
-All database changes in this work log target Neon branch `development-security` (`br-small-haze-bc55itqi`) only. Production Neon branch, Vercel production environment variables, and live deployment were not changed.
+## Scope and authorization
+The project owner explicitly authorized Production changes on 2026-12-01 when required. Production changes below are limited to the GlobalPay schema's tenant-isolation security baseline. Application connection strings, live payment configuration, customer records, and deployment aliases have not been changed.
 
 ## Repository
 - Repository: https://github.com/wwwmaung223-lgtm/globalpay-myanmar
 - Branches present: `main`, `development`, `security`.
-- `main` was not changed.
-- Repository visibility is currently PUBLIC. Keep credentials, source files containing secrets, customer data, and environment files out of it until visibility is changed to private.
-- GitHub branch protection has not been enabled in this work. The Neon plan rejected protecting the development branch because the protected-branch quota was reached.
+- `main` and `development` were not changed in this security pass.
+- Repository visibility is PUBLIC. Do not commit credentials, environment files, customer data, or connection strings.
+- GitHub branch protection is not enabled. Neon branch protection was not available because the plan's protected-branch quota was reached.
 
-## Neon development branch changes
-- Created runtime role `globalpay_runtime` with `read_write` access scoped to schema `globalpay`.
-- Verified role flags: `rolsuper=false`, `rolbypassrls=false`.
-- Enabled FORCE ROW LEVEL SECURITY on all 15 tables in `globalpay`.
-- Added tenant policies for merchant-owned records, memberships, KYC documents, orders, transactions, settlements, API keys, audit logs, provider connections, and webhook events.
-- Left `system_settings` without a runtime policy, so the runtime role cannot access it through RLS.
-- Added cross-merchant relationship checks for order/customer, transaction/order, and settlement-item/batch+transaction references.
+## Neon schema baseline
+- Development branch: `development-security` (`br-small-haze-bc55itqi`).
+- Production main branch: `br-square-smoke-bc8160vz`.
+- Both branches have the same GlobalPay schema signature: 15 tables and 157 columns.
+- Created a least-privilege `globalpay_runtime` role on both branches with read/write access limited to schema `globalpay`.
+- Verified the runtime role has `rolsuper=false` and `rolbypassrls=false` on both branches.
+- Enabled FORCE ROW LEVEL SECURITY on all 15 GlobalPay tables on both branches.
+- Installed 18 tenant policies across 14 tables on both branches. `system_settings` intentionally has no runtime policy and remains inaccessible to the runtime role.
+- Policies cover merchant-owned records, memberships, KYC documents, orders, transactions, settlements, API keys, audit logs, provider connections, and webhook events.
+- Cross-merchant relationship checks cover order/customer, transaction/order, and settlement-item/batch+transaction references.
 
 ## Tests completed
-- Runtime role can execute the identity and membership helper functions.
-- Runtime role sees zero merchant rows when no identity is set.
-- Runtime role sees zero merchant rows for an unmatched test identity.
-- Runtime role sees zero `system_settings` rows.
-- Confirmed all 15 application tables have both RLS and FORCE RLS enabled.
-- A two-real-user cross-tenant fixture test has not yet been completed because the test requires valid Neon Auth user identities and test data.
+- On Development, the runtime role accepted transaction-local `app.user_id`; `globalpay.app_current_user_id()` returned the expected synthetic UUID.
+- On Development, the synthetic unmatched identity saw zero rows across all 15 GlobalPay tables.
+- A separate query after the test transaction showed the transaction-local identity had reset to NULL.
+- On Production, the runtime role accepted transaction-local identity and the helper returned it correctly.
+- On Production, the synthetic unmatched identity saw zero rows across all 15 GlobalPay tables; a separate query without context returned NULL and zero visible merchants.
+- On Production, verified 15/15 tables have RLS and FORCE RLS, with 18 policies on 14 tables.
+- These are fail-closed smoke tests, not a complete cross-tenant proof. A two-real-user test with valid Neon Auth identities and merchant fixtures is still required.
 
-## Critical integration still required
-The current Vercel API source verifies JWTs in `requireUser()`, but the inspected database helper uses `DATABASE_URL` / `POSTGRES_URL` directly and does not establish transaction-local `app.user_id` context. Therefore:
-1. API queries must run with `globalpay_runtime`, not a BYPASSRLS database-owner role.
-2. After JWT verification, each tenant query must execute in a transaction that first sets `app.user_id` with transaction-local scope.
-3. The Neon runtime connection string must be installed only in a non-production Preview environment after code changes are reviewed.
-4. Verify two authenticated users cannot read or write each other's merchant data before any production rollout.
+## Critical remaining issue: application integration
+The currently inspected Vercel API source verifies JWTs in `requireUser()`, but its `db()` helper still uses `DATABASE_URL` / `POSTGRES_URL` directly. The inspected handlers issue ordinary queries without first setting transaction-local `app.user_id`. Vercel's current database role is `neondb_owner`, which has `BYPASSRLS=true`; therefore the deployed app is not yet protected by the newly installed RLS policies.
 
-The current production/runtime configuration has not been changed. RLS is not yet considered fully integrated into the deployed application.
+Required before switching application traffic:
+1. Retrieve and review the complete application source.
+2. Change tenant-facing API queries to use `globalpay_runtime` and execute the identity-setting query plus tenant query in one `sql.transaction([...])`.
+3. Use a branch-scoped runtime connection string in Vercel Preview first; never put the Development connection string in Production.
+4. Test signup, merchant bootstrap, dashboard, reads, permitted writes, denial of cross-merchant reads/writes, and transaction-context reset with two real test users.
+5. Only then set the Production runtime connection and deploy.
 
-## Source import limitation
-The deployment source inventory contains 10 source files. The Vercel file-content endpoint returned truncated content for the larger files, so the complete application source has not been imported into this repository. No partial or broken application files were committed.
+## Vercel/source retrieval status
+- Production deployment and Preview deployments are READY; READY does not mean live payment processing is enabled.
+- The Vercel project is not linked to the GitHub repository in the current project metadata.
+- The deployment file endpoint returns complete small files such as `auth.js`, `dashboard.js`, and `health.js`, but truncates larger files such as `data.js`, `App.jsx`, and `style.css`. Complete app source has not been imported or rewritten; no incomplete application files were committed.
+- No Vercel environment variables, aliases, or deployments were changed in this pass.
+
+## Payment status
+Do not represent GlobalPay as processing live payments. The tenant-isolation baseline is installed, but API integration and payment-provider integration remain incomplete.
